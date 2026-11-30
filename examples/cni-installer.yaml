@@ -1,0 +1,62 @@
+# Install the CNI plugins bundled in the cni image into every node's
+# /opt/cni/bin. The image ships sriov, ib-sriov, bond, rdma,
+# flannel and the standard containernetworking plugins.
+#
+# The installer only copies binaries; it never modifies the node CNI config.
+# For a single-node bridge network, manually copy 99-cni-example.conflist to
+# /etc/cni/net.d/99-cni-example.conflist on that node after installing plugins.
+# It uses only the bundled bridge, host-local and portmap plugins; no daemon
+# or external IPAM is required. The runtime must also configure loopback
+# (the loopback plugin is bundled). Enable net.ipv4.ip_forward=1 on the host.
+# The example allocates Pod IPs from 10.42.0.0/24 via gateway 10.42.0.1;
+# adjust it to match the node Pod CIDR and avoid host/Service CIDR conflicts.
+# Ensure the runtime selects this config: an earlier CNI config may take
+# precedence. This example provides no cross-node routing or NetworkPolicy.
+#
+# One-shot equivalent outside Kubernetes:
+#   docker run --rm --network host \
+#     -v /opt/cni/bin:/host/opt/cni/bin \
+#     -e SLEEP_LOOP=false \
+#     ghcr.io/yylt/cni:latest
+#
+# Replace the image tag with the build you want to install.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: cni-installer
+  namespace: kube-system
+  labels:
+    app: cni-installer
+spec:
+  selector:
+    matchLabels:
+      app: cni-installer
+  template:
+    metadata:
+      labels:
+        app: cni-installer
+    spec:
+      # The pod must start before a CNI plugin exists on the node.
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      tolerations:
+        - operator: Exists
+      containers:
+        - name: cni-installer
+          image: ghcr.io/yylt/cni:latest
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: CNI_BIN_DIR
+              value: /host/opt/cni/bin
+            - name: INSTALL_CNI
+              value: "true"
+            - name: SLEEP_LOOP
+              value: "true"
+          volumeMounts:
+            - name: cni-bin
+              mountPath: /host/opt/cni/bin
+      volumes:
+        - name: cni-bin
+          hostPath:
+            path: /opt/cni/bin
+            type: DirectoryOrCreate

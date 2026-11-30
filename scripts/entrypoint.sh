@@ -1,69 +1,24 @@
 #!/bin/sh
+# Install CNI plugin binaries only; never modify the host CNI configuration.
+# Set SLEEP_LOOP=false for a one-shot install (e.g. an init container).
+set -eu
 
-# Always exit on errors.
-set -e
+CNI_BIN_DIR=${CNI_BIN_DIR:-/host/opt/cni/bin}
+INSTALL_CNI=${INSTALL_CNI:-true}
+SLEEP_LOOP=${SLEEP_LOOP:-true}
 
-# Set known directories.
-CNI_BIN_DIR="/host/opt/cni/bin"
-SRIOV_CNI_BIN_FILE="/ib-sriov /sriov /whereabouts"
+if [ "$INSTALL_CNI" = "true" ]; then
+    if [ ! -d "$CNI_BIN_DIR" ]; then
+        echo "ERR: CNI bin dir $CNI_BIN_DIR does not exist, mount the host /opt/cni/bin there" >&2
+        exit 1
+    fi
+    echo "install CNI plugins to $CNI_BIN_DIR"
+    for plugin in /plugins/*; do
+        [ -f "$plugin" ] && [ -x "$plugin" ] || continue
+        cp -f "$plugin" "$CNI_BIN_DIR/"
+    done
+fi
 
-# Give help text for parameters.
-usage()
-{
-    /bin/echo -e "This is an entrypoint script for InfiniBand SR-IOV CNI to overlay its"
-    /bin/echo -e "binary into location in a filesystem. The binary file will"
-    /bin/echo -e "be copied to the corresponding directory."
-    /bin/echo -e ""
-    /bin/echo -e "./entrypoint.sh"
-    /bin/echo -e "\t-h --help"
-    /bin/echo -e "\t--cni-bin-dir=$CNI_BIN_DIR"
-    /bin/echo -e "\t--sriov-cni-bin-file=$IB_SRIOV_CNI_BIN_FILE"
-}
-
-# Parse parameters given as arguments to this script.
-while [ "$1" != "" ]; do
-    PARAM=`echo $1 | awk -F= '{print $1}'`
-    VALUE=`echo $1 | awk -F= '{print $2}'`
-    case $PARAM in
-        -h | --help)
-            usage
-            exit
-            ;;
-        --cni-bin-dir)
-            CNI_BIN_DIR=$VALUE
-            ;;
-        --sriov-cni-bin-file)
-            IB_SRIOV_CNI_BIN_FILE=$VALUE
-            ;;
-        *)
-            /bin/echo "ERROR: unknown parameter \"$PARAM\""
-            usage
-            exit 1
-            ;;
-    esac
-    shift
+while [ "$SLEEP_LOOP" = "true" ]; do
+    sleep 2147483647
 done
-
-# Loop through and verify each location each.
-for i in $CNI_BIN_DIR $SRIOV_CNI_BIN_FILE
-do
-  echo "test [$i] exist or not"
-  if [ ! -e "$i" ]; then
-    /bin/echo "Location $i does not exist"
-    exit 1;
-  fi
-done
-
-# Copy file to cni-bin-path
-for i in $SRIOV_CNI_BIN_FILE
-do
-  cp -f $i $CNI_BIN_DIR
-  /bin/echo "copy file $i to $CNI_BIN_DIR/"
-done
-
-
-echo "Entering sleep... (success)"
-
-# Sleep forever. 
-# sleep infinity is not available in alpine; instead lets go sleep for ~68 years. Hopefully that's enough sleep
-sleep 2147483647

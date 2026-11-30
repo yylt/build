@@ -1,0 +1,31 @@
+{
+  "cniVersion": "0.4.0",
+  "name": "cni-example",
+  "plugins": [
+    {
+      "type": "bridge",
+      "bridge": "cni-example0",
+      "isGateway": true,
+      "ipMasq": true,
+      "hairpinMode": true,
+      "ipam": {
+        "type": "host-local",
+        "ranges": [
+          [
+            {
+              "subnet": "10.42.0.0/24",
+              "gateway": "10.42.0.1"
+            }
+          ]
+        ],
+        "routes": [
+          { "dst": "0.0.0.0/0" }
+        ]
+      }
+    },
+    {
+      "type": "portmap",
+      "capabilities": { "portMappings": true }
+    }
+  ]
+}

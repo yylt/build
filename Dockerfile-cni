@@ -1,36 +1,36 @@
-
-FROM golang:1.22 as builder
+FROM --platform=$BUILDPLATFORM golang:1.26 AS builder
+ARG TARGETOS
+ARG TARGETARCH
 WORKDIR /workspace
 COPY . .
-RUN cd sriov-cni && make build && \
+RUN export GOOS=${TARGETOS} GOARCH=${TARGETARCH} CGO_ENABLED=0 && \
+    cd sriov-cni && make build && \
     cd ../ib-sriov-cni && make build && \
-    cd ../whereabouts && make build
+    cd ../rdma-cni && make build && \
+    cd ../bond-cni && make build-bin
 
-FROM alpine:3.15 as plugin
+
+FROM --platform=$BUILDPLATFORM alpine:3.15 AS plugin
 WORKDIR /plugins
 
-ARG FLANNEL_VERSION=v1.4.1
-ARG VERSION=v1.4.0
+ARG TARGETARCH
+ARG FLANNEL_VERSION=v1.10.0
+ARG VERSION=v1.10.0
 
-RUN apkArch="$(apk --print-arch)"; \
-    case "$apkArch" in \
-        aarch64) ARCH='arm64' ;; \
-        x86_64) ARCH='amd64' ;; \
-    esac; \
-    wget -O flannel https://github.com/flannel-io/cni-plugin/releases/download/${FLANNEL_VERSION}-flannel1/flannel-$ARCH && \
+RUN wget -O flannel https://github.com/flannel-io/cni-plugin/releases/download/${FLANNEL_VERSION}-flannel1/flannel-${TARGETARCH} && \
     chmod +x flannel && \
-    wget -q -O - https://github.com/containernetworking/plugins/releases/download/${VERSION}/cni-plugins-linux-$ARCH-${VERSION}.tgz | tar xzf - 
+    wget -q -O - https://github.com/containernetworking/plugins/releases/download/${VERSION}/cni-plugins-linux-${TARGETARCH}-${VERSION}.tgz | tar xzf -
 
 
 FROM alpine:3.15
 
+# CNI plugins copied into the host CNI bin dir by /entrypoint.sh.
 COPY --from=plugin /plugins /plugins
-COPY --from=builder /workspace/ib-sriov-cni/build/ib-sriov / 
-COPY --from=builder /workspace/sriov-cni/build/sriov / 
-COPY --from=builder /workspace/whereabouts/bin/whereabouts / 
-COPY --from=builder /workspace/whereabouts/bin/ip-control-loop /
+COPY --from=builder /workspace/ib-sriov-cni/build/ib-sriov /plugins/
+COPY --from=builder /workspace/sriov-cni/build/sriov /plugins/
+COPY --from=builder /workspace/bond-cni/bin/bond /plugins/
+COPY --from=builder /workspace/rdma-cni/build/rdma /plugins/
 
-COPY --from=builder /workspace/scripts/entrypoint.sh / 
-COPY --from=builder /workspace/scripts/install.sh /
+COPY --chmod=755 scripts/entrypoint.sh /entrypoint.sh
 
 ENTRYPOINT ["/entrypoint.sh"]
