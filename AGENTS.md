@@ -88,7 +88,7 @@ docker buildx build \
 
 - `Dockerfile-flannel`：构建 Flannel 网络插件 `flanneld` 镜像。
 - `Dockerfile-ciliumagent`：构建 Cilium Agent 镜像（含 cilium-envoy、Hubble CLI）。
-- `Dockerfile-cni`：打包 CNI 插件集合（sriov-cni、ib-sriov-cni、whereabouts、flannel cni-plugin）。
+- `Dockerfile-cni`：打包 CNI 插件集合（sriov-cni、ib-sriov-cni、bond-cni、rdma-cni、flannel cni-plugin 及标准 containernetworking plugins，不含 Multus 和 Whereabouts）；构建及下载阶段使用 `$BUILDPLATFORM`，通过 `TARGETOS`/`TARGETARCH` 设置 `GOOS`/`GOARCH`（`CGO_ENABLED=0`）并下载目标架构插件，无需 QEMU；统一入口 `scripts/entrypoint.sh` 仅负责把 `/plugins` 安装到主机 `/opt/cni/bin`，不生成 CNI 配置、不运行控制器，`SLEEP_LOOP=false` 可一次性安装后退出；安装示例见 `examples/cni-installer.yaml`，单节点 Pod 网络配置示例见 `examples/99-cni-example.conflist`（bridge + host-local 分配 `10.42.0.0/24` 地址，portmap 支持 hostPort，需手动安装配置）。
 - `Dockerfile-esmultus`：构建定制版 Multus CNI 多网络插件镜像。
 - `Dockerfile-kubeovn`：构建 Kube-OVN 网络插件镜像。
 - `Dockerfile-sriov`：构建 SR-IOV 网络设备插件（sriovdp、sriov-network-operator）。
